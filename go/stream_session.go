@@ -372,3 +372,17 @@ func (r *StreamReplay) Recv() ([]byte, error) {
 	r.recvIdx++
 	return msg, nil
 }
+
+// RecvOffsets returns the recorded at_ms of every recv frame, in order, or
+// -1 for a frame without one (hand-authored cassettes). Adapters that opt in
+// to timed replay use it to pace delivery.
+func (r *StreamReplay) RecvOffsets() []int64 {
+	out := make([]int64, len(r.pair.Resp.Frames))
+	for i, f := range r.pair.Resp.Frames {
+		out[i] = -1
+		if f.AtMs != nil {
+			out[i] = *f.AtMs
+		}
+	}
+	return out
+}
