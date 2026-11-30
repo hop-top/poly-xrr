@@ -54,6 +54,23 @@ s2 := xrr.NewSession(xrr.ModeReplay, xrr.NewFileCassette("./cassettes"))
 resp2, err := s2.Record(ctx, adapter, req, do)
 ```
 
+### Volatile request parts (Go): `NormalizeRequest`
+
+A request carrying a timestamp, nonce or id never hits its own cassette.
+Install a hook that rewrites the request before it is fingerprinted:
+
+```go
+s := xrr.NewSession(xrr.ModeReplay, cass, xrr.NormalizeRequest(func(r xrr.Request) xrr.Request {
+    h := *(r.(*httpa.Request))
+    h.Body = dropField(h.Body, "ts")
+    return &h
+}))
+```
+
+The hook runs first in every mode. In record mode the **normalised**
+request is what is saved (and then redacted), so a part the hook removes
+never reaches disk. Install the same hook when recording and replaying.
+
 ## Adapters
 
 | ID    | Intercepts           | Fingerprint fields                                  | Ports         |
