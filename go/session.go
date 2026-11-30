@@ -21,11 +21,50 @@ type FileSession struct {
 	// streamScrub is the frame-level scrub hook, nil by default (frames
 	// record and replay verbatim). See stream_scrub.go.
 	streamScrub StreamScrubFunc
+
+	// normalize rewrites a request before it is fingerprinted, in every
+	// mode; nil means the request is used as given. See NormalizeRequest.
+	normalize func(Request) Request
+}
+
+// SessionOption configures a FileSession at construction.
+type SessionOption func(*FileSession)
+
+// NormalizeRequest installs a hook that rewrites every request before it is
+// fingerprinted, so a caller can drop or rewrite volatile parts (timestamps,
+// ids, nonces) and still hit the cassette.
+//
+// The hook runs first in every mode: record, replay and passthrough. In
+// record mode the NORMALISED request is the one saved to the cassette (the
+// request file shows exactly what the fingerprint was computed from, and a
+// volatile or secret part the hook removes never reaches disk). Redaction
+// still runs on that saved request and never feeds back into the
+// fingerprint. The hook must be pure and deterministic: the same hook must
+// be installed when recording and when replaying, or fingerprints diverge.
+// It may return the request it was given. It must not return nil.
+func NormalizeRequest(fn func(Request) Request) SessionOption {
+	return func(s *FileSession) { s.normalize = fn }
 }
 
 // NewSession creates a FileSession with the given mode and cassette.
-func NewSession(mode Mode, cassette *FileCassette) *FileSession {
-	return &FileSession{mode: mode, cassette: cassette}
+func NewSession(mode Mode, cassette *FileCassette, opts ...SessionOption) *FileSession {
+	s := &FileSession{mode: mode, cassette: cassette}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
+}
+
+// normalized applies the normalisation hook, if any.
+func (s *FileSession) normalized(req Request) (Request, error) {
+	if s.normalize == nil {
+		return req, nil
+	}
+	out := s.normalize(req)
+	if out == nil {
+		return nil, errors.New("xrr: normalizer returned a nil request")
+	}
+	return out, nil
 }
 
 // Mode returns the session mode. Streaming adapters dispatch on it to pick
@@ -59,6 +98,10 @@ func (s *FileSession) Record(
 	req Request,
 	do func() (Response, error),
 ) (Response, error) {
+	req, err := s.normalized(req)
+	if err != nil {
+		return nil, err
+	}
 	switch s.mode {
 	case ModeRecord:
 		return s.record(adapter, req, do)
