@@ -92,6 +92,7 @@ func (s *FileSession) OpenStreamRecord(open StreamOpen) (*StreamRecording, error
 		reqPayload:  payload,
 		opened:      time.Now(),
 		scrub:       s.streamScrub,
+		text:        open.TextFrames,
 	}, nil
 }
 
@@ -108,6 +109,7 @@ type StreamRecording struct {
 	reqPayload  map[string]any
 	opened      time.Time
 	scrub       StreamScrubFunc
+	text        bool // StreamOpen.TextFrames
 
 	mu        sync.Mutex
 	seq       int
@@ -153,7 +155,7 @@ func (r *StreamRecording) RecordSend(message []byte) {
 	}
 	msg := bytes.Clone(scrubFrame(r.scrub, StreamSend, r.scrubInfo(), message))
 	at := r.elapsedMs()
-	r.sends = append(r.sends, StreamFrame{Seq: r.seq, Message: msg, AtMs: &at})
+	r.sends = append(r.sends, StreamFrame{Seq: r.seq, Message: msg, Text: r.text, AtMs: &at})
 	r.seq++
 }
 
@@ -167,7 +169,7 @@ func (r *StreamRecording) RecordRecv(message []byte) {
 	}
 	msg := bytes.Clone(scrubFrame(r.scrub, StreamRecv, r.scrubInfo(), message))
 	at := r.elapsedMs()
-	r.recvs = append(r.recvs, StreamFrame{Seq: r.seq, Message: msg, AtMs: &at})
+	r.recvs = append(r.recvs, StreamFrame{Seq: r.seq, Message: msg, Text: r.text, AtMs: &at})
 	r.seq++
 }
 

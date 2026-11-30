@@ -172,6 +172,11 @@ type StreamOpen struct {
 	// Payload is the adapter-defined open-request payload persisted to the
 	// req file. The core injects "n" for counter-addressed opens.
 	Payload map[string]any
+	// TextFrames makes a recording write each frame whose (scrubbed) bytes
+	// are valid UTF-8 as message_text instead of message_b64, for textual
+	// channels such as SSE. gRPC adapters leave it false: their frames MUST
+	// stay message_b64. It does not take part in the fingerprint.
+	TextFrames bool
 }
 
 // streamCanonical assembles the spec's canonical JSON for an open: the
