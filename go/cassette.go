@@ -20,7 +20,11 @@ type envelope struct {
 	Fingerprint string `yaml:"fingerprint"`
 	RecordedAt  string `yaml:"recorded_at"`
 	Error       string `yaml:"error,omitempty"`
-	Payload     any    `yaml:"payload"`
+	// Ordinal is the 0-based position among answers recorded for the same
+	// fingerprint. Written only for ordinal >= 1 (informational: the file
+	// name carries it), so single-answer cassettes are unchanged on disk.
+	Ordinal int `yaml:"ordinal,omitempty"`
+	Payload any `yaml:"payload"`
 }
 
 // FileCassette stores interactions as YAML files in a directory.
@@ -69,15 +73,23 @@ func (c *FileCassette) activeRedactor() *Redactor {
 // requires payload to be a non-null object. Replay will surface it as
 // RawResponse{Payload: empty map} alongside the recorded error.
 func (c *FileCassette) Save(adapterID, fingerprint string, req, resp any, recordedErr error) error {
+	return c.SaveAt(adapterID, fingerprint, 0, req, resp, recordedErr)
+}
+
+// SaveAt is Save for the n-th (0-based) answer recorded for a fingerprint.
+// Ordinal 0 is the classic file pair; n >= 1 is written beside it as
+// <adapter>-<fingerprint>.<n>.{req,resp}.yaml with an informational
+// `ordinal` field. See spec/cassette-format-v1.md, Repeated Requests.
+func (c *FileCassette) SaveAt(adapterID, fingerprint string, n int, req, resp any, recordedErr error) error {
 	now := time.Now().UTC().Format(time.RFC3339)
-	if err := c.write(adapterID, fingerprint, "req", now, "", normalizePayload(req)); err != nil {
+	if err := c.write(adapterID, fingerprint, n, "req", now, "", normalizePayload(req)); err != nil {
 		return err
 	}
 	respErr := ""
 	if recordedErr != nil {
 		respErr = recordedErr.Error()
 	}
-	return c.write(adapterID, fingerprint, "resp", now, respErr, normalizePayload(resp))
+	return c.write(adapterID, fingerprint, n, "resp", now, respErr, normalizePayload(resp))
 }
 
 // normalizePayload returns an empty map when v is nil so the encoded
@@ -91,7 +103,7 @@ func normalizePayload(v any) any {
 	return v
 }
 
-func (c *FileCassette) write(adapterID, fingerprint, kind, recordedAt, recordedErr string, payload any) error {
+func (c *FileCassette) write(adapterID, fingerprint string, n int, kind, recordedAt, recordedErr string, payload any) error {
 	env := envelope{
 		XRR:         "1",
 		Adapter:     adapterID,
@@ -99,6 +111,9 @@ func (c *FileCassette) write(adapterID, fingerprint, kind, recordedAt, recordedE
 		RecordedAt:  recordedAt,
 		Error:       recordedErr,
 		Payload:     payload,
+	}
+	if n > 0 {
+		env.Ordinal = n
 	}
 	// Encode to a node tree first so redaction can walk the generic
 	// structure without knowing any adapter's concrete types. The
@@ -114,8 +129,37 @@ func (c *FileCassette) write(adapterID, fingerprint, kind, recordedAt, recordedE
 	if err != nil {
 		return fmt.Errorf("xrr: marshal %s: %w", kind, err)
 	}
-	path := filepath.Join(c.dir, fmt.Sprintf("%s-%s.%s.yaml", adapterID, fingerprint, kind))
-	return os.WriteFile(path, data, 0o644)
+	return os.WriteFile(c.path(adapterID, fingerprint, n, kind), data, 0o644)
+}
+
+// path is the cassette file for the n-th answer of a fingerprint. Ordinal 0
+// keeps the classic name; n >= 1 inserts ".<n>" before the kind.
+func (c *FileCassette) path(adapterID, fingerprint string, n int, kind string) string {
+	if n <= 0 {
+		return filepath.Join(c.dir, fmt.Sprintf("%s-%s.%s.yaml", adapterID, fingerprint, kind))
+	}
+	return filepath.Join(c.dir, fmt.Sprintf("%s-%s.%d.%s.yaml", adapterID, fingerprint, n, kind))
+}
+
+// HasAt reports whether the n-th answer of a fingerprint exists (its resp
+// file is present).
+func (c *FileCassette) HasAt(adapterID, fingerprint string, n int) bool {
+	_, err := os.Stat(c.path(adapterID, fingerprint, n, "resp"))
+	return err == nil
+}
+
+// RemoveOrdinals deletes the ordinal >= 1 file pairs of a fingerprint, so a
+// fresh recording of ordinal 0 does not leave answers of an older recording
+// behind. The classic ordinal-0 pair is left to be overwritten.
+func (c *FileCassette) RemoveOrdinals(adapterID, fingerprint string) error {
+	for n := 1; c.HasAt(adapterID, fingerprint, n) || c.HasAt(adapterID, fingerprint, n+1); n++ {
+		for _, kind := range []string{"req", "resp"} {
+			if err := os.Remove(c.path(adapterID, fingerprint, n, kind)); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Load reads the req and resp files and unmarshals payloads into targets.
@@ -125,15 +169,19 @@ func (c *FileCassette) write(adapterID, fingerprint, kind, recordedAt, recordedE
 // should treat that as nil. A non-empty string means the original do()
 // returned a non-nil error at record time and replay must re-emit one.
 func (c *FileCassette) Load(adapterID, fingerprint string, reqTarget, respTarget any) (recordedErr string, err error) {
-	if _, err := c.read(adapterID, fingerprint, "req", reqTarget); err != nil {
-		return "", err
-	}
-	return c.read(adapterID, fingerprint, "resp", respTarget)
+	return c.LoadAt(adapterID, fingerprint, 0, reqTarget, respTarget)
 }
 
-func (c *FileCassette) read(adapterID, fingerprint, kind string, target any) (string, error) {
-	path := filepath.Join(c.dir, fmt.Sprintf("%s-%s.%s.yaml", adapterID, fingerprint, kind))
-	data, err := os.ReadFile(path)
+// LoadAt is Load for the n-th (0-based) answer recorded for a fingerprint.
+func (c *FileCassette) LoadAt(adapterID, fingerprint string, n int, reqTarget, respTarget any) (recordedErr string, err error) {
+	if _, err := c.read(adapterID, fingerprint, n, "req", reqTarget); err != nil {
+		return "", err
+	}
+	return c.read(adapterID, fingerprint, n, "resp", respTarget)
+}
+
+func (c *FileCassette) read(adapterID, fingerprint string, n int, kind string, target any) (string, error) {
+	data, err := os.ReadFile(c.path(adapterID, fingerprint, n, kind))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", ErrCassetteMiss

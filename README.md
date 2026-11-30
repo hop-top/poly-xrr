@@ -336,6 +336,11 @@ cassettes/
 Cross-compat guarantee: cassettes recorded in any language replay in any other.
 Every port runs the shared conformance fixtures from `spec/fixtures/`.
 
+Repeated identical requests with different answers (a retry, a read before
+and after a write) are kept in order as `<adapter>-<fp>.<n>.{req,resp}.yaml`
+beside the classic pair and replayed in order; Go only for now, see
+[Repeated Requests](spec/cassette-format-v1.md#repeated-requests-ordinals).
+
 Streamed interactions ride the same envelope plus a `stream` frame-log
 extension — still one req/resp pair per interaction. See
 [spec/cassette-format-streaming.md](spec/cassette-format-streaming.md).

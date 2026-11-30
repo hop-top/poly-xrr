@@ -438,6 +438,69 @@ only, mixing adopting and non-adopting versions does not break replay
 in either direction — an unredacted cassette replays in a redacting
 port and vice versa.
 
+## Repeated Requests (ordinals)
+
+**Status: implemented in Go only for now.** The other ports read and write
+only the classic pair (ordinal 0) and are unaffected; a cassette that holds a
+single answer per fingerprint is identical to every earlier v1 cassette.
+
+One fingerprint can legitimately have several answers in one session: a
+retry (503, then 200), or a read before and after a write. An **ordinal**
+`n` (0-based) numbers the answers of one `(adapter, fingerprint)`.
+
+### Files
+
+| Ordinal | Request file | Response file |
+|---------|--------------|---------------|
+| 0 | `<adapter>-<fp>.req.yaml` | `<adapter>-<fp>.resp.yaml` |
+| n >= 1 | `<adapter>-<fp>.<n>.req.yaml` | `<adapter>-<fp>.<n>.resp.yaml` |
+
+Ordinal 0 is the classic pair, byte for byte as before. Files for n >= 1 use
+the same envelope, with the same `fingerprint` (the ordinal is NOT hashed),
+plus an optional informational top-level `ordinal: <n>` field; loaders
+ignore it (the file name addresses the answer, as with the streaming `n`).
+A pre-ordinal loader finds only ordinal 0 and ignores the rest, so a
+multi-answer cassette replays in another port as its first answer.
+
+### Counting
+
+The counter is the streaming occurrence counter's rule applied to unary
+interactions: one session object is one counter domain, keyed by adapter id
+plus fingerprint (after any request normalisation), incremented at each
+request and counted identically in record and replay. Determinism assumes
+identical requests are issued in a deterministic order (see the
+cross-process warning in
+[cassette-format-streaming.md](cassette-format-streaming.md)).
+
+- **record**: the n-th request of a fingerprint is saved at ordinal n.
+  Recording ordinal 0 first removes the ordinal >= 1 files an earlier
+  recording of that fingerprint left behind, so a re-record never mixes
+  generations.
+- **replay**: the n-th request is served ordinal n.
+
+### Exhaustion
+
+A fingerprint asked for more times than it has answers:
+
+- **default**: the highest recorded ordinal below n repeats. This is what
+  keeps a single-answer cassette replaying any number of times, as v1
+  always has.
+- **strict repeats** (Go `StrictRepeats()`; `xrr run` and `xrr http serve`
+  with `--strict`, their default): a cassette miss, as the streaming format
+  already answers an open beyond its recorded occurrences. The error is a
+  `MissError` (`errors.Is(err, ErrCassetteMiss)`) with `Exhausted` set.
+
+A fingerprint with no ordinal 0 file is a plain miss in both cases. An
+authored cassette with a gap (0 and 2, no 1) treats the missing ordinal as
+unrecorded and repeats the previous answer (strict: miss).
+
+### Authoring
+
+Write ordinal files by hand with the names above; no recording is needed.
+A static example: `go/testdata/http-ordinals/` (three answers to
+`GET http://api.test/v1/jobs/1`). It is not in `spec/fixtures/` because the
+other ports' conformance suites do not implement ordinals yet.
+
 ## Cross-Language Conformance
 
 All language ports MUST be able to replay cassettes written by any other port.
