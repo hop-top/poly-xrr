@@ -25,7 +25,10 @@ type Nearest struct {
 	Differs     int    `json:"differs"`
 }
 
-type missDetail struct {
+// MissDetail is why a request missed: the "xrr" object of the miss body,
+// also carried by the request-log line (Event.Miss) and the run report.
+// Keys are Display forms: header values are digests.
+type MissDetail struct {
 	Route       string    `json:"route"`
 	Method      string    `json:"method"`
 	Path        string    `json:"path"`
@@ -43,7 +46,7 @@ func (s *Server) miss(f *inflight, exhausted bool) {
 	if key == "" {
 		key = f.req.Body // exact-body route: the body is the key
 	}
-	d := missDetail{
+	d := MissDetail{
 		Route: f.ev.Route, Method: f.ev.Method, Path: f.ev.Path, Key: clip(Display(key)),
 		Fingerprint: f.call.Fingerprint, Ordinal: f.call.Ordinal, Exhausted: exhausted,
 		Nearest: s.nearest(f.ev.Route, f.call.Fingerprint, key),
@@ -53,7 +56,7 @@ func (s *Server) miss(f *inflight, exhausted bool) {
 		code = "exhausted"
 		msg = fmt.Sprintf("xrr: request %d of fingerprint %s has no recorded answer (route %q); strict mode does not repeat the last one", d.Ordinal+1, d.Fingerprint, d.Route)
 	}
-	f.ev.Outcome, f.ev.Status, f.ev.Detail = OutMiss, StatusMiss, code
+	f.ev.Outcome, f.ev.Status, f.ev.Detail, f.ev.Miss = OutMiss, StatusMiss, code, &d
 	s.emit(f.ev)
 	writeJSON(f.w, StatusMiss, OutMiss, mkErr(msg, "xrr_cassette_miss", code, d))
 }

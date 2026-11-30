@@ -62,7 +62,7 @@ file names). `--shim` is not required when `--http` is on.
 | `--hosts` / `--http-hosts` | Hosts (globs, `host` or `host:port`) the forward proxy may forward to. See [Safe defaults](#safe-defaults). |
 | `--listen` | Address to listen on. Default `127.0.0.1:0` (loopback, free port). `run` always uses the configured/default address. |
 | `--timing` / `--http-timing` | SSE replay: `drop` (default) delivers events as fast as the client reads; `keep` waits out the recorded gaps. |
-| `--request-log` / `--http-request-log` | One JSON line per request, file truncated at start. |
+| `--request-log` / `--http-request-log` | One JSON line per request, file truncated at start. See [Request log](#request-log). |
 | `--strict` | Default on. A request asked for more often than it was recorded is a miss and fails the run. `--strict=false` repeats the last answer and does not fail the run (misses are still answered with the miss error and listed). |
 | `--http` | `run` only: start the listener for the child. |
 | `--http-base-url-env` | `run` only: env vars set to the proxy base URL (`http://127.0.0.1:PORT`), repeatable. |
@@ -91,6 +91,20 @@ xrr run: replay, 3 shimmed call(s)
   replayed     2
   miss         1
   miss: POST api.local/v1/chat/completions (fingerprint 1f2e3d4c) - route chat miss
+  miss detail (key, ordinal, nearest recorded requests): in the 424 body, the request log and the --report-file JSON
+```
+
+The `--report-file` JSON has one entry per request in `calls`; a miss entry
+also carries `miss`, the same object as the 424 body's `xrr` (see
+[Misses](#misses)):
+
+```json
+{"cmd": "http", "argv": ["POST", "api.local/v1/chat/completions"], "outcome": "miss",
+ "fingerprint": "1f2e3d4c", "exit_code": 424, "detail": "route chat miss",
+ "miss": {"route": "chat", "method": "POST", "path": "/v1/chat/completions",
+          "key": "{\"key\":{\"assistant_turns\":2,\"case\":\"7\"}}",
+          "fingerprint": "1f2e3d4c", "ordinal": 0, "exhausted": false,
+          "nearest": [{"key": "{...}", "fingerprint": "ab12cd34", "answers": 1, "differs": 1}]}}
 ```
 
 | Outcome | Meaning | Fails the run |
@@ -120,11 +134,38 @@ A miss never hangs. The proxy answers **HTTP 424** with header
 `code` is `exhausted` when the fingerprint was recorded but asked for more
 often than it has answers (strict only). `nearest` lists up to three recorded
 requests on the same route, fewest differing key entries first. 424 is not
-retried by common HTTP clients, so a miss is not multiplied.
+retried by common HTTP clients, so a miss is not multiplied. The same `xrr`
+object is written as `miss` on the miss's [request log](#request-log) line and
+its `--report-file` entry, so a harness can show it after the run without
+asking the proxy again.
 
 Other statuses the proxy itself produces (all carry `X-Xrr-Outcome`):
 `403` refused (CONNECT, or host not allowed), `502` upstream unreachable or a
 bad cassette.
+
+### Request log
+
+One JSON object per line, one line per request, written when it is answered:
+
+```json
+{"time": "2026-01-01T00:00:00.123Z", "route": "chat", "method": "POST", "host": "api.local",
+ "path": "/v1/chat/completions", "key": "{\"key\":{\"assistant_turns\":2,\"case\":\"7\"}}",
+ "fingerprint": "1f2e3d4c", "ordinal": 0, "outcome": "miss", "hit": false, "status": 424,
+ "detail": "miss", "miss": {"route": "chat", "...": "...", "nearest": [...]}}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `time` | when the request arrived, RFC 3339 UTC |
+| `route`, `method`, `host`, `path` | the matched route and the request |
+| `key` | the match key of a route with a key (omitted for exact-body matching) |
+| `fingerprint`, `ordinal` | the cassette slot asked for |
+| `outcome`, `hit`, `status` | `recorded`, `replayed`, `passthrough`, `miss`, `refused` (`denied` in the report) or `error`; whether a recorded answer was used; the status sent |
+| `stream` | `true` for a server-sent-events answer |
+| `detail` | `miss` / `exhausted` on a miss; the reason on refused and error lines |
+| `miss` | on a miss only: the 424 body's `xrr` object (key, ordinal, exhausted, nearest) |
+
+Keys appear in their display form only: header values are digests (see [Matching](#matching)).
 
 ## Matching
 

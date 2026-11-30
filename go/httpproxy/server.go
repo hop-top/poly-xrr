@@ -78,6 +78,8 @@ type Event struct {
 	Status      int    `json:"status,omitempty"`
 	Stream      bool   `json:"stream,omitempty"`
 	Detail      string `json:"detail,omitempty"`
+	// Miss is set on a miss: the same detail as the miss body's "xrr" object.
+	Miss *MissDetail `json:"miss,omitempty"`
 }
 
 // Server is the record/replay HTTP proxy. It is an http.Handler.

@@ -106,7 +106,7 @@ func eventCall(ev httpproxy.Event, strict bool) callEntry {
 	return callEntry{
 		Cmd: "http", Argv: []string{ev.Method, ev.Host + ev.Path}, Outcome: out,
 		Fingerprint: ev.Fingerprint, ExitCode: ev.Status, Detail: detail,
-		NonFatal: ev.Outcome == httpproxy.OutMiss && !strict,
+		NonFatal: ev.Outcome == httpproxy.OutMiss && !strict, Miss: ev.Miss,
 	}
 }
 

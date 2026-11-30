@@ -311,6 +311,62 @@ func TestMissBody_NamesKeyAndNearestOnSameRoute(t *testing.T) {
 	assert.Equal(t, 2, mb.XRR.Nearest[1].Differs)
 }
 
+// The request-log line and the event of a miss carry the same detail as the
+// 424 body's "xrr" object, so a harness reading the log afterwards needs no
+// second request to learn why it missed.
+func TestMissDetail_OnLogLineAndEventEqualsTheBody(t *testing.T) {
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "x") })
+	dir := t.TempDir()
+	rt := routes(t, chatRoutes)
+	rec := startProxy(t, httpproxy.Options{Mode: xrr.ModeRecord, Cassettes: dir, Upstream: up.URL, Routes: rt})
+	do(t, "POST", rec.URL+"/v1/chat/completions", chatBody("a", 0))
+	do(t, "POST", rec.URL+"/v1/chat/completions", chatBody("a", 1))
+	do(t, "POST", rec.URL+"/plain", `{"p":1}`)
+
+	rep := startProxy(t, httpproxy.Options{Mode: xrr.ModeReplay, Cassettes: dir, Routes: rt, Strict: true})
+	do(t, "POST", rep.URL+"/v1/chat/completions", chatBody("b", 0)) // hit
+	_, missBody, _ := do(t, "POST", rep.URL+"/v1/chat/completions",
+		strings.Replace(chatBody("a", 1), "CASE-7", "CASE-8", 1))
+	do(t, "POST", rep.URL+"/plain", `{"p":1}`)                  // hit
+	_, exhBody, _ := do(t, "POST", rep.URL+"/plain", `{"p":1}`) // strict: exhausted
+
+	var lines []map[string]json.RawMessage
+	sc := bufio.NewScanner(rep.log)
+	for sc.Scan() {
+		var m map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(sc.Bytes(), &m))
+		lines = append(lines, m)
+	}
+	require.Len(t, lines, 4)
+	assert.NotContains(t, lines[0], "miss", "a hit carries no miss detail")
+	assert.NotContains(t, lines[2], "miss")
+	for i, body := range map[int]string{1: missBody, 3: exhBody} {
+		var b struct{ XRR json.RawMessage }
+		require.NoError(t, json.Unmarshal([]byte(body), &b))
+		require.Contains(t, lines[i], "miss", "line %d", i)
+		assert.JSONEq(t, string(b.XRR), string(lines[i]["miss"]), "line %d: log detail == 424 body detail", i)
+	}
+	var m1 httpproxy.MissDetail
+	require.NoError(t, json.Unmarshal(lines[1]["miss"], &m1))
+	assert.JSONEq(t, `{"key":{"assistant_turns":1,"marker":"8"}}`, m1.Key)
+	assert.False(t, m1.Exhausted)
+	require.Len(t, m1.Nearest, 2)
+	assert.Equal(t, 1, m1.Nearest[0].Differs)
+	var m3 httpproxy.MissDetail
+	require.NoError(t, json.Unmarshal(lines[3]["miss"], &m3))
+	assert.True(t, m3.Exhausted)
+	assert.Equal(t, 1, m3.Ordinal)
+
+	evs := rep.Events()
+	require.Len(t, evs, 4)
+	assert.Nil(t, evs[0].Miss)
+	require.NotNil(t, evs[1].Miss)
+	assert.Equal(t, m1, *evs[1].Miss)
+	// existing fields keep their names and values
+	assert.Equal(t, `"miss"`, string(lines[1]["outcome"]))
+	assert.Equal(t, evs[1].Fingerprint, m1.Fingerprint)
+}
+
 func TestRedaction_AuthorizationNeverReachesTheCassette(t *testing.T) {
 	const secret = "sk-live0123456789abcdefghijklmnop"
 	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
@@ -611,6 +667,7 @@ func TestHeaderKeyedRoute_SecretNeverInLogMissBodyOrCassette(t *testing.T) {
 		assert.NotContains(t, text, secret, name)
 	}
 	assert.Contains(t, missBody, `"nearest"`)
+	assert.Contains(t, rep.log.String(), `"nearest"`, "the log line carries the nearest keys, digests only")
 }
 
 func TestDisplayDigestsSecretShapedBodyParts(t *testing.T) {

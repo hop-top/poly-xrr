@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"hop.top/xrr/httpproxy"
 )
 
 // Call outcomes logged by shims.
@@ -29,6 +31,8 @@ type callEntry struct {
 	Detail      string   `json:"detail,omitempty"`
 	// NonFatal marks a miss that does not fail the run (--strict=false).
 	NonFatal bool `json:"non_fatal,omitempty"`
+	// Miss is an HTTP miss's detail: the miss body's "xrr" object.
+	Miss *httpproxy.MissDetail `json:"miss,omitempty"`
 }
 
 func (e callEntry) failing() bool {
@@ -104,10 +108,12 @@ func renderReportAs(w io.Writer, cmd, unit, mode string, calls []callEntry) {
 			fmt.Fprintf(w, "  %-12s %d\n", o, counts[o])
 		}
 	}
+	detail := false
 	for _, c := range calls {
 		if !c.failing() && c.Outcome != outMiss {
 			continue
 		}
+		detail = detail || c.Miss != nil
 		line := fmt.Sprintf("  %s: %s", c.Outcome, strings.Join(c.Argv, " "))
 		if c.Fingerprint != "" {
 			line += " (fingerprint " + c.Fingerprint + ")"
@@ -116,6 +122,9 @@ func renderReportAs(w io.Writer, cmd, unit, mode string, calls []callEntry) {
 			line += " - " + c.Detail
 		}
 		fmt.Fprintln(w, line)
+	}
+	if detail {
+		fmt.Fprintln(w, "  miss detail (key, ordinal, nearest recorded requests): in the 424 body, the request log and the --report-file JSON")
 	}
 }
 

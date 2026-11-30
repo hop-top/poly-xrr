@@ -124,7 +124,8 @@ func TestServe_Port0LineRecordReplayLogAndReport(t *testing.T) {
 	assert.Contains(t, stderr, "recorded")
 	assert.Equal(t, int64(1), hits.Load())
 
-	info, stop = startServe(t, work, "--mode", "replay", "--cassettes", cass, "--request-log", reqLog)
+	report := filepath.Join(work, "report.json")
+	info, stop = startServe(t, work, "--mode", "replay", "--cassettes", cass, "--request-log", reqLog, "--report-file", report)
 	_, b2 := httpDo(t, "POST", info["url"]+"/v1/chat", `{"id":"volatile-2","msgs":[{"role":"user"}],"m":"go C-5 go"}`)
 	assert.Equal(t, b1, b2, "volatile fields and key order do not matter")
 	s, missBody := httpDo(t, "POST", info["url"]+"/v1/chat", `{"m":"C-6","msgs":[]}`)
@@ -138,7 +139,35 @@ func TestServe_Port0LineRecordReplayLogAndReport(t *testing.T) {
 	require.Len(t, lines, 2)
 	assert.Contains(t, lines[0], `"outcome":"replayed"`)
 	assert.Contains(t, lines[1], `"outcome":"miss"`)
-	for name, text := range map[string]string{"log": strings.Join(lines, "\n"), "miss": missBody, "report": stderr, "cassettes": dirText(t, cass)} {
+
+	// The miss detail of the 424 body is on the log line and in the report.
+	var mb struct{ XRR json.RawMessage }
+	require.NoError(t, json.Unmarshal([]byte(missBody), &mb))
+	var line struct{ Miss json.RawMessage }
+	require.NoError(t, json.Unmarshal([]byte(lines[1]), &line))
+	assert.JSONEq(t, string(mb.XRR), string(line.Miss), "log line detail == 424 body detail")
+	rb, err := os.ReadFile(report)
+	require.NoError(t, err)
+	var rep struct {
+		Calls []struct {
+			Outcome, Fingerprint string
+			Miss                 json.RawMessage
+		}
+	}
+	require.NoError(t, json.Unmarshal(rb, &rep))
+	require.Len(t, rep.Calls, 2)
+	assert.Empty(t, rep.Calls[0].Miss, "a replayed call has no miss detail")
+	assert.Equal(t, "miss", rep.Calls[1].Outcome)
+	assert.JSONEq(t, string(mb.XRR), string(rep.Calls[1].Miss), "report detail == 424 body detail")
+	var rm struct {
+		Nearest []struct{ Fingerprint string }
+	}
+	require.NoError(t, json.Unmarshal(rep.Calls[1].Miss, &rm))
+	assert.Len(t, rm.Nearest, 1, "the recorded C-5 request is the nearest")
+	assert.Contains(t, stderr, "miss detail", "the text report says where the detail is")
+	assert.Contains(t, stderr, "--report-file")
+
+	for name, text := range map[string]string{"log": strings.Join(lines, "\n"), "miss": missBody, "report": stderr, "report file": string(rb), "cassettes": dirText(t, cass)} {
 		assert.NotContains(t, text, secret, name)
 	}
 }
