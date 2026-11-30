@@ -26,6 +26,10 @@ var xrrBin string
 // of the CLI (or suite) they want to fake.
 var fakeBin string
 
+// httpClientBin is testdata/httpclient: an HTTP client that knows nothing
+// about xrr.
+var httpClientBin string
+
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "xrr-cli-test")
 	if err != nil {
@@ -34,7 +38,8 @@ func TestMain(m *testing.M) {
 	}
 	xrrBin = filepath.Join(dir, "xrr"+exeExt())
 	fakeBin = filepath.Join(dir, "fakecli"+exeExt())
-	for out, pkg := range map[string]string{xrrBin: ".", fakeBin: "./testdata/fakecli"} {
+	httpClientBin = filepath.Join(dir, "httpclient"+exeExt())
+	for out, pkg := range map[string]string{xrrBin: ".", fakeBin: "./testdata/fakecli", httpClientBin: "./testdata/httpclient"} {
 		if b, err := exec.Command("go", "build", "-buildvcs=false", "-o", out, pkg).CombinedOutput(); err != nil {
 			fmt.Fprintf(os.Stderr, "build %s failed: %v\n%s", pkg, err, b)
 			os.RemoveAll(dir)

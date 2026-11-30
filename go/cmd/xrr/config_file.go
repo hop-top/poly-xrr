@@ -29,6 +29,7 @@ type settings struct {
 	StdinWait     *string       `yaml:"stdin_wait"`
 	ReportFile    *string       `yaml:"report_file"`
 	Scrub         scrubSettings `yaml:"scrub"`
+	HTTP          httpSettings  `yaml:"http"`
 }
 
 // scrubSettings: Deny = env names always scrubbed (--scrub); Allow = env
@@ -69,6 +70,7 @@ func mergeSettings(lo, hi settings) settings {
 	out.Env = union(lo.Env, hi.Env)
 	out.Scrub.Allow = union(lo.Scrub.Allow, hi.Scrub.Allow)
 	out.Scrub.Deny = union(lo.Scrub.Deny, hi.Scrub.Deny)
+	out.HTTP = mergeHTTP(lo.HTTP, hi.HTTP)
 	return out
 }
 
@@ -124,6 +126,7 @@ func loadFile(path string, required bool) (settings, error) {
 			*p = filepath.Join(dir, *p)
 		}
 	}
+	s.HTTP.absPaths(dir)
 	if err := s.validate(); err != nil {
 		return settings{}, fmt.Errorf("config %s: %w", path, err)
 	}
@@ -138,10 +141,17 @@ var (
 		"XRR_CASSETTE_DIR": func(s *settings) **string { return &s.Cassettes },
 		"XRR_STDIN_WAIT":   func(s *settings) **string { return &s.StdinWait },
 		"XRR_REPORT_FILE":  func(s *settings) **string { return &s.ReportFile },
+
+		"XRR_HTTP_UPSTREAM":    func(s *settings) **string { return &s.HTTP.Upstream },
+		"XRR_HTTP_LISTEN":      func(s *settings) **string { return &s.HTTP.Listen },
+		"XRR_HTTP_TIMING":      func(s *settings) **string { return &s.HTTP.Timing },
+		"XRR_HTTP_REQUEST_LOG": func(s *settings) **string { return &s.HTTP.RequestLog },
 	}
 	envBools = map[string]func(*settings) **bool{
 		"XRR_STRICT":          func(s *settings) **bool { return &s.Strict },
 		"XRR_NO_DEFAULT_DENY": func(s *settings) **bool { return &s.NoDefaultDeny },
+		"XRR_HTTP":            func(s *settings) **bool { return &s.HTTP.Enabled },
+		"XRR_HTTP_PROXY":      func(s *settings) **bool { return &s.HTTP.Proxy },
 	}
 	envLists = map[string]func(*settings) *[]string{
 		"XRR_SHIM":     func(s *settings) *[]string { return &s.Shim },
@@ -149,6 +159,9 @@ var (
 		"XRR_ENV":      func(s *settings) *[]string { return &s.Env },
 		"XRR_SCRUB":    func(s *settings) *[]string { return &s.Scrub.Deny },
 		"XRR_NO_SCRUB": func(s *settings) *[]string { return &s.Scrub.Allow },
+
+		"XRR_HTTP_BASE_URL_ENV": func(s *settings) *[]string { return &s.HTTP.BaseURLEnv },
+		"XRR_HTTP_HOSTS":        func(s *settings) *[]string { return &s.HTTP.Hosts },
 	}
 )
 
@@ -200,6 +213,9 @@ func (s settings) validate() error {
 		if err := validCommandName(n); err != nil {
 			return err
 		}
+	}
+	if err := s.HTTP.validate(); err != nil {
+		return err
 	}
 	if err := validatePatterns("scrub.deny", s.Scrub.Deny); err != nil {
 		return err
@@ -266,7 +282,7 @@ func (s settings) toOpts() runOpts {
 	o := runOpts{
 		mode: "replay", cassettes: "cassettes", strict: true, stdinWait: 250 * time.Millisecond,
 		shim: s.Shim, deny: s.Deny, env: s.Env,
-		scrubDeny: s.Scrub.Deny, scrubAllow: s.Scrub.Allow,
+		scrubDeny: s.Scrub.Deny, scrubAllow: s.Scrub.Allow, http: s.HTTP.toOpts(),
 	}
 	if s.Mode != nil {
 		o.mode = *s.Mode

@@ -27,9 +27,14 @@ type callEntry struct {
 	Fingerprint string   `json:"fingerprint,omitempty"`
 	ExitCode    int      `json:"exit_code"`
 	Detail      string   `json:"detail,omitempty"`
+	// NonFatal marks a miss that does not fail the run (--strict=false).
+	NonFatal bool `json:"non_fatal,omitempty"`
 }
 
 func (e callEntry) failing() bool {
+	if e.NonFatal {
+		return false
+	}
 	return e.Outcome == outDenied || e.Outcome == outMiss || e.Outcome == outError
 }
 
@@ -84,18 +89,23 @@ func anyFailing(calls []callEntry) bool {
 // renderReport prints the human summary. Failing calls are listed with
 // their (scrubbed) argv; passing calls are only counted.
 func renderReport(w io.Writer, mode string, calls []callEntry) {
+	renderReportAs(w, "xrr run", "shimmed call(s)", mode, calls)
+}
+
+// renderReportAs is renderReport with the command and unit named.
+func renderReportAs(w io.Writer, cmd, unit, mode string, calls []callEntry) {
 	counts := map[string]int{}
 	for _, c := range calls {
 		counts[c.Outcome]++
 	}
-	fmt.Fprintf(w, "xrr run: %s, %d shimmed call(s)\n", mode, len(calls))
+	fmt.Fprintf(w, "%s: %s, %d %s\n", cmd, mode, len(calls), unit)
 	for _, o := range []string{outRecorded, outReplayed, outPassthrough, outDenied, outMiss, outError} {
 		if counts[o] > 0 {
 			fmt.Fprintf(w, "  %-12s %d\n", o, counts[o])
 		}
 	}
 	for _, c := range calls {
-		if !c.failing() {
+		if !c.failing() && c.Outcome != outMiss {
 			continue
 		}
 		line := fmt.Sprintf("  %s: %s", c.Outcome, strings.Join(c.Argv, " "))
