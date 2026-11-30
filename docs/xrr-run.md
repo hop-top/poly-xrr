@@ -15,6 +15,10 @@ Cassettes are the standard exec format (`exec-<fingerprint>.{req,resp}.yaml`,
 fingerprint over `{argv, stdin}`; see
 [cassette-format-v1](../spec/cassette-format-v1.md)), so any port replays them.
 
+For HTTP clients (a base URL or `HTTP_PROXY`, no code change) see
+[xrr-http.md](xrr-http.md): `xrr run --http` runs a record/replay proxy for
+the child's lifetime with the same report and exit codes.
+
 ## Install
 
 Prebuilt binaries (linux, darwin, windows; amd64, arm64) are attached to each

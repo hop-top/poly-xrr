@@ -1,0 +1,11 @@
+# Match chat requests by case marker + number of assistant turns so far;
+# request_id, model and the rest of the body are ignored.
+http:
+  routes:
+    - name: chat
+      path: /v1/chat/completions
+      methods: [POST]
+      body:
+        key:
+          - {name: case, pointer: /messages/0/content, regex: 'CASE-(\d+)'}
+          - {name: assistant_turns, count: /messages, where: {field: role, equals: assistant}}
