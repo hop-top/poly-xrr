@@ -1,0 +1,18 @@
+xrr: "1"
+adapter: http
+fingerprint: bfef9d47
+recorded_at: "2026-11-30T23:38:59Z"
+payload:
+    method: POST
+    url: http://127.0.0.1:54246/v1/chat/completions
+    headers:
+        Accept: '*/*'
+        Authorization: <redacted:AUTHORIZATION>
+        Content-Length: "57"
+        Content-Type: application/json
+        User-Agent: OpenAI/Python 1.0
+        X-Stainless-Arch: arm64
+        X-Stainless-Os: MacOS
+        X-Stainless-Runtime-Version: 3.12.1
+        X-Tenant: t1
+    body: '{"model":"m","messages":[{"role":"user","content":"hi"}]}'
