@@ -46,6 +46,11 @@ go install hop.top/xrr/cmd/xrr@latest               # via the module
 cd go && go build -o ~/.local/bin/xrr ./cmd/xrr     # from a checkout
 ```
 
+`xrr --version` prints the release version, the module version for
+`go install ...@<tag>`, or for a checkout build `dev+<commit>` (`.dirty` with
+uncommitted changes; plain `dev` when built with `-buildvcs=false`, as the
+Makefile does).
+
 Linux, macOS and Windows. Shims are the same on every OS (see
 [How shims work](#how-shims-work)).
 
