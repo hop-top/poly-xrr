@@ -12,11 +12,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -95,8 +95,17 @@ func httpDo(t *testing.T, method, u, body string) (int, string) {
 	return resp.StatusCode, string(b)
 }
 
+// requireSignals skips tests that stop `serve` with SIGTERM, which Windows
+// cannot deliver to a child process.
+func requireSignals(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("stops serve with SIGTERM")
+	}
+}
+
 func TestServe_Port0LineRecordReplayLogAndReport(t *testing.T) {
-	requireSh(t)
+	requireSignals(t)
 	up, hits := fakeUpstream(t)
 	work := t.TempDir()
 	writeCfg(t, work, keyedConfig)
@@ -170,7 +179,7 @@ func TestServe_UsageErrors(t *testing.T) {
 }
 
 func TestFingerprint_StdinFileAndAuthoredCassetteReplays(t *testing.T) {
-	requireSh(t)
+	requireSignals(t)
 	work := t.TempDir()
 	writeCfg(t, work, keyedConfig)
 	reqDoc := fmt.Sprintf(`
@@ -335,7 +344,7 @@ func TestConfigRejectsBadHTTPBlock(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			writeCfg(t, work, doc)
-			r := xrrRunSpec(t, runSpec{path: sysPath, dir: work}, "run", "--http", "--", "true")
+			r := xrrRunSpec(t, runSpec{path: sysPath, dir: work}, "run", "--http", "--", httpClientBin)
 			assert.Equal(t, exitUsage, r.code, r.stderr)
 		})
 	}
@@ -343,9 +352,7 @@ func TestConfigRejectsBadHTTPBlock(t *testing.T) {
 
 func TestRun_HTTP_RecordNeedsATarget(t *testing.T) {
 	work := t.TempDir()
-	r := xrrRunSpec(t, runSpec{path: sysPath, dir: work}, "run", "--mode", "record", "--cassettes", filepath.Join(work, "c"), "--http", "--", "true")
+	r := xrrRunSpec(t, runSpec{path: sysPath, dir: work}, "run", "--mode", "record", "--cassettes", filepath.Join(work, "c"), "--http", "--", httpClientBin)
 	assert.Equal(t, exitUsage, r.code)
 	assert.Contains(t, r.stderr, "upstream")
 }
-
-var _ = time.Second
