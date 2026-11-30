@@ -142,6 +142,12 @@ func (o runOpts) resolve(child []string) (runConfig, []string, error) {
 	if err != nil {
 		return cfg, nil, err
 	}
+	if o.http.enabled {
+		// Configuration errors come before anything is looked up or started.
+		if err := o.http.check(mode); err != nil {
+			return cfg, nil, err
+		}
+	}
 	if err := checkCollisions(o.shim, o.deny); err != nil {
 		return cfg, nil, err
 	}
