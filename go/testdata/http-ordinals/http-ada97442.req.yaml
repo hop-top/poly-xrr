@@ -1,0 +1,7 @@
+xrr: "1"
+adapter: http
+fingerprint: "ada97442"
+recorded_at: "2026-11-30T12:00:00Z"
+payload:
+  method: GET
+  url: http://api.test/v1/jobs/1

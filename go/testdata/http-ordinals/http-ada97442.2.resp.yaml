@@ -1,0 +1,8 @@
+xrr: "1"
+adapter: http
+fingerprint: "ada97442"
+recorded_at: "2026-11-30T12:00:00Z"
+ordinal: 2
+payload:
+  status: 200
+  body: '{"state":"done"}'
