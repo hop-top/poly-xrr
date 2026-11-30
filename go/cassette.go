@@ -14,12 +14,16 @@ import (
 // Error is optional; on a resp envelope it carries the error message
 // returned by the original do() at record time. Empty/absent ⇒ success.
 // See spec/cassette-format-v1.md.
+//
+// Fingerprint is always written double-quoted, as streamed envelopes are:
+// a plain all-digit, exponent-shaped or leading-zero fingerprint resolves
+// to a number in YAML readers and no longer matches its filename.
 type envelope struct {
-	XRR         string `yaml:"xrr"`
-	Adapter     string `yaml:"adapter"`
-	Fingerprint string `yaml:"fingerprint"`
-	RecordedAt  string `yaml:"recorded_at"`
-	Error       string `yaml:"error,omitempty"`
+	XRR         string       `yaml:"xrr"`
+	Adapter     string       `yaml:"adapter"`
+	Fingerprint quotedScalar `yaml:"fingerprint"`
+	RecordedAt  string       `yaml:"recorded_at"`
+	Error       string       `yaml:"error,omitempty"`
 	// Ordinal is the 0-based position among answers recorded for the same
 	// fingerprint. Written only for ordinal >= 1 (informational: the file
 	// name carries it), so single-answer cassettes are unchanged on disk.
@@ -107,7 +111,7 @@ func (c *FileCassette) write(adapterID, fingerprint string, n int, kind, recorde
 	env := envelope{
 		XRR:         "1",
 		Adapter:     adapterID,
-		Fingerprint: fingerprint,
+		Fingerprint: quotedScalar(fingerprint),
 		RecordedAt:  recordedAt,
 		Error:       recordedErr,
 		Payload:     payload,
