@@ -44,7 +44,7 @@ func (s *Server) miss(f *inflight, exhausted bool) {
 		key = f.req.Body // exact-body route: the body is the key
 	}
 	d := missDetail{
-		Route: f.ev.Route, Method: f.ev.Method, Path: f.ev.Path, Key: clip(key),
+		Route: f.ev.Route, Method: f.ev.Method, Path: f.ev.Path, Key: clip(Display(key)),
 		Fingerprint: f.call.Fingerprint, Ordinal: f.call.Ordinal, Exhausted: exhausted,
 		Nearest: s.nearest(f.ev.Route, f.call.Fingerprint, key),
 	}
@@ -112,7 +112,7 @@ func (s *Server) nearest(route, wantFP, key string) []Nearest {
 			n.Answers++
 			continue
 		}
-		byFP[fp] = &Nearest{Key: clip(env.Payload.Body), Fingerprint: fp, Answers: 1, Differs: distance(key, env.Payload.Body)}
+		byFP[fp] = &Nearest{Key: clip(Display(env.Payload.Body)), Fingerprint: fp, Answers: 1, Differs: distance(key, env.Payload.Body)}
 	}
 	out := make([]Nearest, 0, len(byFP))
 	for _, n := range byFP {
