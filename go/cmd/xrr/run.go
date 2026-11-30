@@ -32,6 +32,7 @@ type runOpts struct {
 	scrubDeny, scrubAllow       []string
 	noDefaultDeny, strict       bool
 	stdinWait                   time.Duration
+	http                        httpOpts
 }
 
 func runCmd(args []string, stdout, stderr io.Writer) int {
@@ -53,6 +54,16 @@ func runCmd(args []string, stdout, stderr io.Writer) int {
 	fs.Var(&scrubAllow, "no-scrub", "comma-separated env var names (globs ok) whose values are never scrubbed, even if the name looks like a credential (repeatable)")
 	fs.DurationVar(&stdinWait, "stdin-wait", 250*time.Millisecond, "replay: stop reading a shim's stdin after this long with no data (an open, silent pipe counts as empty)")
 	fs.StringVar(&reportFile, "report-file", "", "also write the summary as JSON to this file")
+	var httpOn, httpProxy bool
+	var httpUpstream, httpTiming, httpLog string
+	var httpEnv, httpHosts listFlag
+	fs.BoolVar(&httpOn, "http", false, "also record/replay HTTP: start a local proxy for the child's lifetime (see docs/xrr-http.md)")
+	fs.StringVar(&httpUpstream, "http-upstream", "", "http: base URL the reverse proxy forwards to in record/passthrough")
+	fs.Var(&httpEnv, "http-base-url-env", "http: comma-separated env var names set to the proxy base URL for the child (repeatable)")
+	fs.BoolVar(&httpProxy, "http-proxy", false, "http: set HTTP_PROXY/http_proxy for the child (plain http only; CONNECT is refused)")
+	fs.Var(&httpHosts, "http-hosts", "http: comma-separated hosts (globs) the forward proxy may forward to (repeatable)")
+	fs.StringVar(&httpTiming, "http-timing", "", "http: SSE replay timing, drop (default) | keep")
+	fs.StringVar(&httpLog, "http-request-log", "", "http: write one JSON line per proxied request to this file")
 	fs.StringVar(&configPath, "config", "", "project config file (default ./.xrr.yaml); replaces it, must exist")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -65,6 +76,7 @@ func runCmd(args []string, stdout, stderr io.Writer) int {
 	var fl settings
 	fl.Shim, fl.Deny, fl.Env = shim, deny, env
 	fl.Scrub.Deny, fl.Scrub.Allow = scrubDeny, scrubAllow
+	fl.HTTP.BaseURLEnv, fl.HTTP.Hosts = httpEnv, httpHosts
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "mode":
@@ -80,6 +92,16 @@ func runCmd(args []string, stdout, stderr io.Writer) int {
 			fl.StdinWait = &s
 		case "report-file":
 			fl.ReportFile = &reportFile
+		case "http":
+			fl.HTTP.Enabled = &httpOn
+		case "http-upstream":
+			fl.HTTP.Upstream = &httpUpstream
+		case "http-proxy":
+			fl.HTTP.Proxy = &httpProxy
+		case "http-timing":
+			fl.HTTP.Timing = &httpTiming
+		case "http-request-log":
+			fl.HTTP.RequestLog = &httpLog
 		}
 	})
 	if err := fl.validate(); err != nil {
@@ -109,7 +131,7 @@ func (o runOpts) resolve(child []string) (runConfig, []string, error) {
 	mode := o.mode
 	dir := o.cassettes
 	if xrr.Mode(mode) != xrr.ModePassthrough {
-		if len(o.shim) == 0 {
+		if len(o.shim) == 0 && !o.http.enabled {
 			return cfg, nil, fmt.Errorf("--shim is required in %s mode", mode)
 		}
 		if err := prepareCassetteDir(xrr.Mode(mode), dir); err != nil {
@@ -194,10 +216,25 @@ func execute(o runOpts, cfg runConfig, child []string, stdout, stderr io.Writer)
 	cmd := exec.Command(path, child[1:]...)
 	cmd.Args[0] = child[0]
 	cmd.Env = withEnv(withEnv(os.Environ(), "PATH", binDir+string(os.PathListSeparator)+cfg.RealPath), runDirEnv, runDir)
+	var hrt *httpRuntime
+	if o.http.enabled {
+		if hrt, err = startHTTP(o.http, xrr.Mode(cfg.Mode), cfg.CassetteDir, cfg.Strict); err != nil {
+			fmt.Fprintf(stderr, "xrr run: http: %v\n", err)
+			return exitUsage
+		}
+		for k, v := range o.http.childEnv(hrt) {
+			cmd.Env = withEnv(cmd.Env, k, v)
+		}
+	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, stdout, stderr
 	code := waitForwardingSignals(cmd, stderr)
 
+	var httpCalls []callEntry
+	if hrt != nil {
+		httpCalls = hrt.stop()
+	}
 	calls, err := readCalls(runDir)
+	calls = append(calls, httpCalls...)
 	if err != nil {
 		fmt.Fprintf(stderr, "xrr run: read call log: %v\n", err)
 		return exitViolation
