@@ -10,6 +10,8 @@ package httpproxy
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -313,11 +315,13 @@ func (r *Rules) Resolve(req *xhttp.Request) Resolved {
 	key := c.key(req)
 	out := &xhttp.Request{Method: req.Method, URL: req.URL, Body: key}
 	if len(c.headers) > 0 {
+		// Saved headers are digests too: the cassette never holds a value
+		// the key does not.
 		out.Headers = map[string]string{}
 		for k, v := range req.Headers {
 			for _, h := range c.headers {
 				if strings.EqualFold(k, h) {
-					out.Headers[h] = v
+					out.Headers[h] = digest(v)
 				}
 			}
 		}
@@ -345,7 +349,7 @@ func (c *compiled) key(req *xhttp.Request) string {
 		for k, v := range req.Headers {
 			for _, h := range c.headers {
 				if strings.EqualFold(k, h) {
-					hs[h] = v
+					hs[h] = digest(v)
 				}
 			}
 		}
@@ -432,4 +436,11 @@ func (p compiledPart) eval(doc any) any {
 		return nil
 	}
 	return m[p.group]
+}
+
+// digest is the form in which a value that must be matched but never shown
+// appears: "sha256:" and the first 16 hex chars of its SHA-256.
+func digest(v string) string {
+	sum := sha256.Sum256([]byte(v))
+	return "sha256:" + hex.EncodeToString(sum[:8])
 }

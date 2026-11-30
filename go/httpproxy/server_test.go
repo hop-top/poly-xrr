@@ -584,3 +584,40 @@ func TestAuthoredCassetteBuiltWithResolveReplays(t *testing.T) {
 	assert.Equal(t, 200, s)
 	assert.Contains(t, b, "final")
 }
+
+// Header values that take part in matching are digested in the key, so the
+// key (request log, miss body, nearest keys, saved request) never shows them.
+func TestHeaderKeyedRoute_SecretNeverInLogMissBodyOrCassette(t *testing.T) {
+	const secret = "hunter2-very-secret-header-value"
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
+	dir := t.TempDir()
+	rt := routes(t, "- {name: k, path: /x, headers: [Authorization, Cookie, X-Custom]}\n")
+	rec := startProxy(t, httpproxy.Options{Mode: xrr.ModeRecord, Cassettes: dir, Upstream: up.URL, Routes: rt})
+	hdr := []string{"Authorization", "Bearer " + secret, "Cookie", "sid=" + secret, "X-Custom", secret}
+	do(t, "GET", rec.URL+"/x", "", hdr...)
+
+	rep := startProxy(t, httpproxy.Options{Mode: xrr.ModeReplay, Cassettes: dir, Routes: rt})
+	s, b, _ := do(t, "GET", rep.URL+"/x", "", hdr...)
+	assert.Equal(t, 200, s)
+	assert.Equal(t, "ok", b)
+
+	// Same route, other credentials: a miss, whose body must not echo either secret.
+	other := []string{"Authorization", "Bearer other-" + secret, "Cookie", "sid=" + secret, "X-Custom", secret}
+	s, missBody, _ := do(t, "GET", rep.URL+"/x", "", other...)
+	assert.Equal(t, httpproxy.StatusMiss, s)
+	for name, text := range map[string]string{
+		"miss body": missBody, "replay log": rep.log.String(), "record log": rec.log.String(), "cassette": readDir(t, dir),
+	} {
+		assert.NotContains(t, text, secret, name)
+	}
+	assert.Contains(t, missBody, `"nearest"`)
+}
+
+func TestDisplayDigestsSecretShapedBodyParts(t *testing.T) {
+	key := `{"key":{"api_key":"abc","note":"hello","tok":"ghp_supersecrettokenvalue0123456789abcd"}}`
+	got := httpproxy.Display(key)
+	assert.NotContains(t, got, "abc")
+	assert.NotContains(t, got, "ghp_")
+	assert.Contains(t, got, `"note":"hello"`)
+	assert.Contains(t, got, "sha256:")
+}

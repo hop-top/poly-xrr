@@ -229,7 +229,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		req.Headers["Host"] = r.Host
 	}
 	res := s.rules.Resolve(req)
-	ev.Route, ev.Key = res.Route, res.Key
+	ev.Route, ev.Key = res.Route, Display(res.Key)
 	if !res.Active {
 		ev.Key = ""
 	}
