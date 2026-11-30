@@ -153,13 +153,39 @@ func (c *FileCassette) HasAt(adapterID, fingerprint string, n int) bool {
 // behind. The classic ordinal-0 pair is left to be overwritten.
 func (c *FileCassette) RemoveOrdinals(adapterID, fingerprint string) error {
 	for n := 1; c.HasAt(adapterID, fingerprint, n) || c.HasAt(adapterID, fingerprint, n+1); n++ {
-		for _, kind := range []string{"req", "resp"} {
-			if err := os.Remove(c.path(adapterID, fingerprint, n, kind)); err != nil && !os.IsNotExist(err) {
-				return err
-			}
+		if err := c.RemoveAt(adapterID, fingerprint, n); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// RemoveAt deletes the file pair of the n-th answer of a fingerprint; a
+// missing pair is not an error.
+func (c *FileCassette) RemoveAt(adapterID, fingerprint string, n int) error {
+	for _, kind := range []string{"req", "resp"} {
+		if err := os.Remove(c.path(adapterID, fingerprint, n, kind)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+// RedactPayload returns payload with the cassette's redaction policy
+// applied, the same pass unary Save runs before writing. Streamed cassettes
+// do not redact their payload maps themselves; adapters that save them call
+// this first.
+func (c *FileCassette) RedactPayload(payload map[string]any) map[string]any {
+	var node yaml.Node
+	if err := node.Encode(payload); err != nil {
+		return payload
+	}
+	redactNode(&node, c.activeRedactor(), "")
+	var out map[string]any
+	if err := node.Decode(&out); err != nil {
+		return payload
+	}
+	return out
 }
 
 // Load reads the req and resp files and unmarshals payloads into targets.

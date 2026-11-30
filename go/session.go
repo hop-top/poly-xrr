@@ -214,6 +214,18 @@ func (c *Call) Save(resp Response, recordedErr error) error {
 	return c.s.cassette.SaveAt(c.Adapter.ID(), c.Fingerprint, c.Ordinal, c.Request, resp, recordedErr)
 }
 
+// Abandon gives the call's ordinal back when no answer was obtained (the
+// upstream was unreachable, so nothing was saved), so the next attempt is
+// numbered as this one was. A no-op when later calls already took ordinals.
+func (c *Call) Abandon() {
+	key := c.Adapter.ID() + "\x00" + c.Fingerprint
+	c.s.ordMu.Lock()
+	defer c.s.ordMu.Unlock()
+	if c.s.ordN[key] == c.Ordinal+1 {
+		c.s.ordN[key] = c.Ordinal
+	}
+}
+
 // Resolve picks the recorded ordinal that answers this call, given a probe
 // reporting which ordinals exist. The call's own ordinal when recorded;
 // otherwise, unless StrictRepeats, the highest recorded ordinal below it
