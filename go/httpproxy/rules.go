@@ -303,14 +303,14 @@ func (r *Rules) RouteName(req *xhttp.Request) string {
 func (r *Rules) Resolve(req *xhttp.Request) Resolved {
 	u, err := url.Parse(req.URL)
 	if err != nil {
-		return Resolved{Route: DefaultRoute, Req: req}
+		return Resolved{Route: DefaultRoute, Req: exact(req)}
 	}
 	c := r.route(req.Method, u)
 	if c == nil {
-		return Resolved{Route: DefaultRoute, Req: req}
+		return Resolved{Route: DefaultRoute, Req: exact(req)}
 	}
 	if !c.active() {
-		return Resolved{Route: c.Name, Req: req}
+		return Resolved{Route: c.Name, Req: exact(req)}
 	}
 	key := c.key(req)
 	out := &xhttp.Request{Method: req.Method, URL: req.URL, Body: key}
@@ -327,6 +327,14 @@ func (r *Rules) Resolve(req *xhttp.Request) Resolved {
 		}
 	}
 	return Resolved{Route: c.Name, Req: out, Key: key, Active: true}
+}
+
+// exact is req as exact matching fingerprints and saves it: method, URL and
+// body. No header takes part in the http fingerprint, so none is saved: a
+// header value (User-Agent, an SDK's OS/arch/runtime headers) would only
+// identify the recording machine. req itself is left untouched.
+func exact(req *xhttp.Request) *xhttp.Request {
+	return &xhttp.Request{Method: req.Method, URL: req.URL, Body: req.Body}
 }
 
 // Normalizer is Resolve in the shape of xrr.NormalizeRequest. Requests of

@@ -176,10 +176,30 @@ matches when the same `upstream` is configured in replay as in record.
 `sha256:` plus the first 16 hex chars of the value's SHA-256, for every listed
 header. The request log, miss bodies, the `fingerprint` output, the report and
 the saved cassette request therefore never contain a header value, whatever
-the header is called. Unlisted headers do not take part and are not saved in
-the request file of a route with rules. `Host` can be listed (it is the
-forward-proxy way to tell hosts apart; the default http fingerprint ignores
-the host).
+the header is called. Unlisted headers do not take part and are not saved.
+`Host` can be listed (it is the forward-proxy way to tell hosts apart; the
+default http fingerprint ignores the host).
+
+**What a cassette holds.** Request header values are never saved, on any
+route. Every header still reaches the upstream unchanged when recording.
+
+| Route | Request file (`http-*.req.yaml`, `sse-*.req.yaml`) | Response file |
+|-------|-----------------------------------------------------|---------------|
+| default (no route matched), or a route with no `headers`/`body` rules | `method`, `url`, the exact `body`; no headers | `status`, `headers`, `body` (or the stream frames) |
+| route with rules | `method`, `url`, the match key as `body`; `headers` only for the listed headers, as digests | same |
+
+Response headers are saved as the upstream sent them, because replay sends
+them back, except `Content-Length`, `Content-Encoding`, `Date` and hop-by-hop
+headers (recomputed or volatile). Cassette redaction then replaces
+credential-bearing ones (`Set-Cookie`, API key headers) with a placeholder.
+Other response headers, such as `Server`, request ids or a provider's
+organisation header, are kept verbatim: review them before publishing
+cassettes.
+
+Cassettes recorded by earlier versions may hold request header values in the
+request file; they still replay, since no header ever took part in the
+default fingerprint. Delete the `headers` block from those files to scrub
+them.
 
 **Body.** For a JSON body, either:
 
@@ -214,7 +234,8 @@ the usual cassette redaction.
 fingerprinted and saved: with rules active the request's body in the cassette
 is the canonical match key, and the fingerprint is the http adapter's over
 `{method, path+query, hash(key)}`. Cassettes of routes without active rules
-are exactly what the in-process adapter writes and replay in every port.
+are what the in-process adapter writes, without the optional request
+`headers`, and replay in every port.
 Cassettes of rule routes replay in another port only if it fingerprints the
 same key; use them via the proxy.
 
@@ -317,9 +338,10 @@ ordinal; the file schema is in the streaming spec (a `stream:` block with
   empty list they are refused in record/passthrough (nothing may be forwarded
   blindly) and served in replay (nothing is forwarded). A non-empty list also
   refuses other hosts in replay, so the run report shows what escaped the list.
-- Redaction is on by default and unchanged: `Authorization`, cookies and API
-  key headers never reach a cassette (see the main README), and header values
-  used in keys are digests.
+- Request header values never reach a cassette: unlisted headers are not
+  saved, listed ones are digests (see [Matching](#matching)). Redaction is on
+  by default and unchanged: `Authorization`, cookies and API key headers are
+  replaced by a placeholder wherever they are saved (see the main README).
 - Upstream errors: an upstream that answered with status >= 400 is recorded
   like any answer. One that could not be reached is reported (`502`, outcome
   `error`), not recorded, and does not consume an ordinal.
