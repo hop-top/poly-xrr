@@ -567,6 +567,64 @@ func TestSSE_RecordAndReplayAsAStream(t *testing.T) {
 	assert.GreaterOrEqual(t, time.Since(start), 100*time.Millisecond, "timing is kept on request")
 }
 
+// Events that are valid UTF-8 are saved as readable message_text, others as
+// message_b64; replay is byte-exact either way (CR/LF, trailing newlines, a
+// final event with no blank line).
+func TestSSE_TextFramesWhenUTF8_ByteExactReplay(t *testing.T) {
+	events := []string{
+		"data: {\"t\":\"héllo\"}\n\n",
+		"event: x\r\ndata: crlf\r\n\r\n",
+		"data: \xff\xfe not utf-8\n\n",
+		": comment\n\n",
+		"data: tail with no blank line\n",
+	}
+	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		for _, e := range events {
+			io.WriteString(w, e)
+			w.(http.Flusher).Flush()
+		}
+	})
+	want := strings.Join(events, "")
+	dir := t.TempDir()
+	rec := startProxy(t, httpproxy.Options{Mode: xrr.ModeRecord, Cassettes: dir, Upstream: up.URL})
+	_, b, _ := do(t, "POST", rec.URL+"/v1/stream", `{}`)
+	require.Equal(t, want, b)
+	up.Close()
+
+	files, _ := filepath.Glob(filepath.Join(dir, "sse-*.resp.yaml"))
+	require.Len(t, files, 1)
+	raw, err := os.ReadFile(files[0])
+	require.NoError(t, err)
+	var doc struct {
+		Stream struct {
+			Frames []struct {
+				MessageText *string `yaml:"message_text"`
+				MessageB64  *string `yaml:"message_b64"`
+			}
+		}
+	}
+	require.NoError(t, yaml.Unmarshal(raw, &doc))
+	require.Len(t, doc.Stream.Frames, len(events))
+	for i, f := range doc.Stream.Frames {
+		if i == 2 {
+			assert.Nil(t, f.MessageText, "invalid UTF-8 stays base64")
+			assert.NotNil(t, f.MessageB64)
+			continue
+		}
+		require.NotNil(t, f.MessageText, "frame %d is text", i)
+		assert.Nil(t, f.MessageB64, "frame %d", i)
+		assert.Equal(t, events[i], *f.MessageText, "frame %d", i)
+	}
+	assert.Contains(t, string(raw), `h`+"é"+`llo`, "readable in the file")
+
+	rep := startProxy(t, httpproxy.Options{Mode: xrr.ModeReplay, Cassettes: dir})
+	_, b, h := do(t, "POST", rep.URL+"/v1/stream", `{}`)
+	assert.Equal(t, want, b, "replay is byte-exact")
+	assert.Equal(t, "text/event-stream", h.Get("Content-Type"))
+}
+
 func TestSSE_AndUnaryShareTheOrdinalSequence(t *testing.T) {
 	var n atomic.Int64
 	up := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {

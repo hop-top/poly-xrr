@@ -21,6 +21,8 @@ func streamOpen(fp string, n int, payload map[string]any) xrr.StreamOpen {
 		Type:      xrr.StreamServer,
 		Identity:  map[string]any{"http": fp, "ordinal": n},
 		Payload:   payload,
+		// Events are text: saved readable unless not valid UTF-8.
+		TextFrames: true,
 	}
 }
 

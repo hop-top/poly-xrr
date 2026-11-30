@@ -339,7 +339,9 @@ A `text/event-stream` upstream response is relayed event by event while being
 recorded as a streamed cassette pair (`sse-<fingerprint>.{req,resp}.yaml`, the
 [streaming format](../spec/cassette-format-streaming.md), type `server`). One
 frame is one event's raw bytes including its blank line; replay is
-byte-faithful. The answer shares the ordinal sequence of its request, so a
+byte-faithful. A frame that is valid UTF-8 is saved as a readable
+`message_text` string (line breaks, CR/LF included, kept exactly), any other
+frame as `message_b64`; readers accept both. The answer shares the ordinal sequence of its request, so a
 retry that failed with a 503 before a stream succeeded replays in order.
 Recorded `at_ms` offsets are used only with `--timing keep`; by default replay
 drops them. A stream the upstream breaks mid-way is saved with its error as the

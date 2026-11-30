@@ -41,6 +41,41 @@ func grpcStreamOpen(typ xrr.StreamType, service, method string, msg []byte) xrr.
 
 // ── record path ────────────────────────────────────────────────────────────
 
+// An open with TextFrames writes valid-UTF-8 frames (after scrubbing) as
+// message_text and the rest as message_b64; without it every frame stays
+// message_b64. Decoded bytes are the same either way.
+func TestOpenStreamRecordTextFrames(t *testing.T) {
+	frames := [][]byte{[]byte("data: hé\r\n\r\n"), {0xff, 0x00, '\n'}, []byte("on\n")}
+	for _, text := range []bool{true, false} {
+		dir := t.TempDir()
+		s := xrr.NewSession(xrr.ModeRecord, xrr.NewFileCassette(dir))
+		open := xrr.StreamOpen{AdapterID: "sse", Type: xrr.StreamServer,
+			Identity: map[string]any{"url": "http://x/e"}, TextFrames: text}
+		rec, err := s.OpenStreamRecord(open)
+		require.NoError(t, err)
+		rec.RecordSend([]byte("req body\n"))
+		rec.RecordHalfClose()
+		for _, f := range frames {
+			rec.RecordRecv(f)
+		}
+		require.NoError(t, rec.Finish(nil, nil))
+
+		pair, err := xrr.NewFileCassette(dir).LoadStream("sse", rec.Fingerprint())
+		require.NoError(t, err)
+		require.Len(t, pair.Resp.Frames, len(frames))
+		for i, f := range pair.Resp.Frames {
+			assert.Equal(t, frames[i], f.Message, "text=%v frame %d", text, i)
+			assert.Equal(t, text && i != 1, f.Text, "text=%v frame %d", text, i)
+		}
+		assert.Equal(t, text, pair.Req.Frames[0].Text, "send side follows the same rule")
+		plain := open
+		plain.TextFrames = false
+		fp, err := xrr.StreamFingerprint(plain, -1)
+		require.NoError(t, err)
+		assert.Equal(t, fp, rec.Fingerprint(), "TextFrames does not take part in the fingerprint")
+	}
+}
+
 func TestOpenStreamRecordServer(t *testing.T) {
 	dir := t.TempDir()
 	s := xrr.NewSession(xrr.ModeRecord, xrr.NewFileCassette(dir))
