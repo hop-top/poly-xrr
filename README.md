@@ -210,6 +210,11 @@ xrr-aware binary: `xrr run --shim az,op -- bats test/` shims them on `PATH`,
 records/replays exec cassettes, and blocks side-effect commands (`open`,
 `osascript`, ...). See [docs/xrr-run.md](docs/xrr-run.md).
 
+HTTP gets the same treatment: `xrr run --http` (or `xrr http serve`) starts a
+local record/replay proxy for clients that only know a base URL or
+`HTTP_PROXY`, with declarative matching rules, ordered repeats, authored
+cassettes and SSE. See [docs/xrr-http.md](docs/xrr-http.md).
+
 Install: prebuilt binaries with checksums on the `xrr/v*` releases, or
 `go install hop.top/xrr/cmd/xrr@latest`; see
 [Install](docs/xrr-run.md#install).
