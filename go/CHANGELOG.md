@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.1.0-alpha.6](https://github.com/hop-top/poly-xrr/compare/xrr/v0.1.0-alpha.5...xrr/v0.1.0-alpha.6) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **xrr:** cassette argv[0] for shims is lowercased with one .exe/.com/.bat/.cmd suffix stripped on every OS; posix cassettes recorded with uppercase or extension-bearing shim names no longer match.
+* **go:** cassettes whose fingerprinted fields contain `&`, `<` or `>` (any adapter), or U+2028/U+2029 (stream identities), re-fingerprint under RFC 8785 escaping; re-record them.
+
+### Features
+
+* **go:** httpproxy package, record/replay HTTP for unmodified clients ([ab2a4d9](https://github.com/hop-top/poly-xrr/commit/ab2a4d92f3b9b3ae35dce7277f99f4d956513a04))
+* **go:** NormalizeRequest session option ([30e04ca](https://github.com/hop-top/poly-xrr/commit/30e04ca46cd00a6b4bb9360a5b98c1d54c5daa0d))
+* **go:** ordinal per fingerprint for repeated requests ([1974b66](https://github.com/hop-top/poly-xrr/commit/1974b663a63a7b9df1197429f70e857a562cea99))
+* **go:** sse frames saved as message_text when valid UTF-8 ([c08132d](https://github.com/hop-top/poly-xrr/commit/c08132d7c4054a2856d1ab2c167cd4d6c8950715))
+* **go:** xrr run — PATH-shim exec record/replay with deny list ([608daed](https://github.com/hop-top/poly-xrr/commit/608daedb748b6a3ee83e316c766006058b24f95d))
+* **go:** xrr run layered config + env scrub lists ([c636e9f](https://github.com/hop-top/poly-xrr/commit/c636e9fb1d91ef2b47059b4149a831913ed8596d))
+* **xrr:** http miss detail in request log and run report ([ecf1234](https://github.com/hop-top/poly-xrr/commit/ecf1234006eb46ddf088f5f967ac79e3ae26cd1a))
+* **xrr:** http serve, http fingerprint and run --http ([fc3f550](https://github.com/hop-top/poly-xrr/commit/fc3f550523d6821944a9c3de6ce9daf86f090bae))
+* **xrr:** os-independent cassette names for shim commands ([bfa3d4c](https://github.com/hop-top/poly-xrr/commit/bfa3d4cd3e139260422035b6967179d65fe87c76))
+* **xrr:** prebuilt cli binaries on release ([27f9eec](https://github.com/hop-top/poly-xrr/commit/27f9eec37ba52d656387213f6abf7974ce49d86a))
+* **xrr:** source builds report dev+&lt;vcs revision&gt; ([f9b7718](https://github.com/hop-top/poly-xrr/commit/f9b7718b075552dd6c0b2cf5dcd02f90a8bef47f))
+* **xrr:** xrr run on windows via argv[0]-dispatched shim binaries ([d5e8a80](https://github.com/hop-top/poly-xrr/commit/d5e8a801db70b7b0cf23f5539b7bc575d7a9d80e))
+
+
+### Bug Fixes
+
+* canonicalize fingerprint JSON per RFC 8785 across ports ([791ccc7](https://github.com/hop-top/poly-xrr/commit/791ccc7e3cf792a0dc5c06c179b9a72ad550d509))
+* gate fs dest on the normalized value in Go and Python ([#52](https://github.com/hop-top/poly-xrr/issues/52)) ([4fad662](https://github.com/hop-top/poly-xrr/commit/4fad6628dc08af8dd27a44ee5637544a12e07835))
+* **go:** canonicalize fingerprint JSON per RFC 8785 ([4a3b6aa](https://github.com/hop-top/poly-xrr/commit/4a3b6aaf0a7dbf34a306ffa7efd2ba47a559f858))
+* **go:** header values enter the match key as digests only ([a3fe737](https://github.com/hop-top/poly-xrr/commit/a3fe737e194e12782b7f53ec8a5cd823099e1532))
+* **go:** http proxy exact matching saves no request headers ([154db50](https://github.com/hop-top/poly-xrr/commit/154db50287d1a0f46241c4f6450993692ac48c94))
+* **go:** quote fingerprint in unary cassette envelopes ([f711190](https://github.com/hop-top/poly-xrr/commit/f7111900e2b45a703c124b02bf9d91533e2bdb5a))
+* **go:** xrr run shims never block on idle inherited stdin ([ee7ba40](https://github.com/hop-top/poly-xrr/commit/ee7ba40c84ba7bdd13d27331e62568b4147ef4d3))
+* **xrr:** ci portability for lookup test and windows config tests ([fff91a9](https://github.com/hop-top/poly-xrr/commit/fff91a9c26fedab5826401650c94562ca481fb45))
+* **xrr:** validate --http target before the child lookup; portable http tests ([d132584](https://github.com/hop-top/poly-xrr/commit/d132584c27077647afe1d869847e86246144707a))
+
 ## [0.1.0-alpha.5](https://github.com/hop-top/poly-xrr/compare/xrr/v0.1.0-alpha.4...xrr/v0.1.0-alpha.5) (2026-08-30)
 
 
