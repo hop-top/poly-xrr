@@ -138,10 +138,10 @@ check-all: lint-all test-all e2e-all
 # --- Devcontainer lifecycle ---
 #
 # Uses @devcontainers/cli (Microsoft's reference implementation).
-# Auto-installed on first use via npx; no global install required.
+# Fetched on first use via pnpm dlx; no global install required.
 # Requires Docker.
 
-DEVCONTAINER := npx -y @devcontainers/cli@latest
+DEVCONTAINER := pnpm dlx @devcontainers/cli@latest
 DEVCONTAINER_CONFIG := .devcontainer/devcontainer.json
 
 # dev-up builds (if needed) and starts the container. Idempotent —
