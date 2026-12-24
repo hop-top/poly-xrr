@@ -53,3 +53,7 @@ required-features = ["grpc"]
 [[test]]
 name = "grpc_stream_e2e"
 required-features = ["grpc"]
+
+# Backtraces keep file and line. For a debugger: CARGO_PROFILE_DEV_DEBUG=full
+[profile.dev]
+debug = "line-tables-only"
