@@ -2,13 +2,13 @@
 # Record then replay one example suite.
 #   demo.sh bats|pytest|vitest
 # Needs `xrr` on PATH (cd go && go build -o /usr/local/bin/xrr ./cmd/xrr).
-# For vitest, run from a checkout where `npx vitest` works (ts/ has it).
+# For vitest, run from a checkout where `pnpm exec vitest` works (ts/ has it).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 case "${1:?usage: demo.sh bats|pytest|vitest}" in
   bats)   suite=(bats "$here/bats") ;;
   pytest) suite=(pytest -q "$here/pytest") ;;
-  vitest) suite=(npx vitest run --root "$here/vitest") ;;
+  vitest) suite=(pnpm exec vitest run --root "$here/vitest") ;;
   *) echo "unknown suite $1" >&2; exit 2 ;;
 esac
 cass=$(mktemp -d)/cassettes
